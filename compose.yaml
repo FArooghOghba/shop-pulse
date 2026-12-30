@@ -1,0 +1,98 @@
+# Local development infrastructure for ShopPulse (E0).
+#
+# Services:
+#   - postgres:   OLTP source system (E1) and, later, Airflow metadata DB (E2).
+#   - minio:      S3-compatible object storage for the Bronze Parquet lake (E2).
+#   - clickhouse: analytical Gold mart store (E4).
+#
+# Airflow is intentionally added in E2 with a dedicated image. Keeping this
+# skeleton small makes the local stack fast to start and easy to debug.
+#
+# All ports bind to 127.0.0.1 only. Defaults exist for developer convenience;
+# copy .env.example to .env to override them.
+
+name: shop-pulse
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: shop-pulse-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shoppulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shoppulse_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-shoppulse}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - shop-pulse-net
+
+  minio:
+    # Upstream MinIO community images are no longer published. The S3 API is
+    # the contract, so this archived Bitnami build is pinned for local dev and
+    # can be replaced by another S3-compatible service (see ADR-001).
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    container_name: shop-pulse-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-shoppulse}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-shoppulse_local_dev}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks:
+      - shop-pulse-net
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.12.12.6
+    container_name: shop-pulse-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-shoppulse}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-shoppulse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-shoppulse_local_dev}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_HTTP_PORT:-8123}:8123"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD", "/usr/bin/clickhouse", "client", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - shop-pulse-net
+
+volumes:
+  postgres-data:
+    name: shop-pulse-postgres-data
+  minio-data:
+    name: shop-pulse-minio-data
+  clickhouse-data:
+    name: shop-pulse-clickhouse-data
+  clickhouse-logs:
+    name: shop-pulse-clickhouse-logs
+
+networks:
+  shop-pulse-net:
+    name: shop-pulse-net
+    driver: bridge
