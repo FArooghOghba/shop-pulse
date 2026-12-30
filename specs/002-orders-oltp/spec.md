@@ -10,6 +10,16 @@
 contracts, minimal source endpoints, and a deterministic seeded data generator
 for orders, refunds, and product price changes.
 
+## Clarifications
+
+### Session 2026-12-30
+
+- Q: Should the source reject an order line whose unit price does not match the product's price effective at the order timestamp? → A: Yes — reject unless the line unit price equals the product's price effective at the order timestamp.
+- Q: Should the source reject product price changes whose effective timestamp is in the future? → A: Yes — reject price changes with an effective timestamp later than the current recording time.
+- Q: Should the generator's controlled anomalies live in the same source records that the incremental feeds return, or in a separate store? → A: Same source tables and incremental feeds, visible to normal extraction.
+- Q: How should the source handle currency across products, prices, orders, and refunds? → A: One shop-wide ISO 4217 currency configured per deployment (default USD); mismatched order currency is rejected.
+- Q: Should product name and category be editable after a product is created, or should a product be immutable apart from its price changes? → A: Product SKU, name, and category are immutable after creation; only price history changes over time.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Maintain Product Catalog and Price History (Priority: P1)
@@ -41,8 +51,9 @@ change to verify idempotency and conflict handling.
 4. **Given** an existing price change identifier, **When** different content is
    submitted under the same identifier, **Then** the request is rejected as a
    conflict and stored history is unchanged.
-5. **Given** a non-positive price or an unknown product, **When** a change is
-   submitted, **Then** validation rejects it and no state changes.
+5. **Given** a non-positive price, a future effective timestamp, or an unknown
+   product, **When** a change is submitted, **Then** validation rejects it and
+   no state changes.
 
 ---
 
@@ -62,9 +73,11 @@ unchanged; replay the order and verify no duplicate is created.
 **Acceptance Scenarios**:
 
 1. **Given** known products and a valid order with a customer reference, order
-   timestamp, currency, and at least one line, **When** the order is submitted,
-   **Then** the order and all lines are stored atomically with each line's unit
-   price snapshot and the total equal to the sum of line net amounts.
+   timestamp, currency, and at least one line whose unit price matches the
+   product's price effective at the order timestamp, **When** the order is
+   submitted, **Then** the order and all lines are stored atomically with each
+   line's unit price snapshot and the total equal to the sum of line net
+   amounts.
 2. **Given** an accepted order, **When** any product price changes later,
    **Then** retrieving the order returns the original line unit prices,
    discounts, and total unchanged.
@@ -75,10 +88,12 @@ unchanged; replay the order and verify no duplicate is created.
    submitted under the same identifier, **Then** the request is rejected as a
    conflict and the original order is unchanged.
 5. **Given** an invalid order, such as no lines, an unknown SKU, a non-positive
-   quantity or unit price, a discount greater than the line gross amount, a
-   total that does not match the lines, or a timezone-naive timestamp, **When**
-   it is submitted, **Then** it is rejected with field-level errors and no order
-   or order line is persisted.
+   quantity or unit price, a unit price different from the product's effective
+   price at the order timestamp, a currency different from the configured shop
+   currency, a discount greater than the line gross amount, a total that does
+   not match the lines, or a timezone-naive timestamp, **When** it is submitted,
+   **Then** it is rejected with field-level errors and no order or order line is
+   persisted.
 
 ---
 
@@ -138,8 +153,9 @@ the anomalies and the absence of duplicate rows.
    **Then** the resulting row counts and content checksums are identical and
    the second run creates no duplicate records.
 3. **Given** the default profile, **When** generation runs, **Then** the clean
-   records satisfy all normal contract rules and a deterministic set of
-   documented anomalies is included and listed in the manifest.
+   records satisfy all normal contract rules, a deterministic set of documented
+   anomalies is persisted in the same source tables and returned by the
+   incremental feeds, and every anomaly is listed in the manifest.
 4. **Given** the documented anomaly cases, **When** the same invalid content is
    submitted through the normal ingestion interface, **Then** the normal
    contracts reject it; the anomaly-writing path is available only through the
@@ -186,9 +202,15 @@ record is returned exactly once in stable order.
   negative amounts where positivity is required are rejected.
 - Timestamps without timezone information are rejected; timestamps with offsets
   are normalized and returned in UTC.
+- An order whose timestamp precedes the product's first effective price has no
+  effective price and is rejected.
+- Future-dated price changes are rejected; backdated price changes are accepted
+  as long as they are not earlier than the product's creation time.
 - An order line with discount equal to its gross amount is valid and has a zero
   net amount; such a line cannot receive a positive refund.
-- A failure partway through an order or refund write leaves no partial rows.
+- A failure partway through an order or refund write leaves no partial rows,
+  and concurrent writes targeting the same identifier or order line MUST NOT
+  violate idempotency or over-refund invariants.
 - Generator reruns on a database containing the same seeded data are safe and
   idempotent; incompatible existing data with the same seeded identifiers fails
   clearly instead of being silently overwritten.
@@ -202,12 +224,15 @@ record is returned exactly once in stable order.
 
 - **FR-001**: The source MUST maintain a product catalog where each product has
   a unique, trimmed, case-insensitive SKU, a name, a category, and a creation
-  timestamp; products are never deleted in v1.
+  timestamp; SKU, name, and category are immutable after creation and products
+  are never deleted in v1.
 - **FR-002**: Creating a product MUST record its positive initial price as the
   first entry in that product's price history.
 - **FR-003**: The source MUST store price changes as immutable, append-only
   history entries with a unique client-supplied change identifier, product SKU,
   positive price, effective timestamp, recorded timestamp, and optional reason.
+  A price change whose effective timestamp is later than its recording time or
+  earlier than the product's creation time MUST be rejected.
 - **FR-004**: Price history MUST be retrievable in deterministic order, and the
   current price MUST be derived from the latest effective price change with
   recording order as the tie-breaker; edits and deletions of history are
@@ -218,8 +243,11 @@ record is returned exactly once in stable order.
   positive integer quantity, positive unit price, and non-negative discount not
   exceeding its gross amount.
 - **FR-006**: An order's total amount MUST be provided and MUST equal the sum of
-  its line net amounts (`quantity × unit_price − discount`); mismatches,
-  duplicate line numbers, empty orders, and unknown SKUs MUST be rejected.
+  its line net amounts (`quantity × unit_price − discount`); each line's unit
+  price MUST equal the product's price effective at the order timestamp (the
+  latest effective change at or before that timestamp, using recording order
+  for ties). Price mismatches, total mismatches, duplicate line numbers, empty
+  orders, and unknown SKUs MUST be rejected.
 - **FR-007**: Orders and their lines MUST be stored atomically and remain
   immutable after acceptance; order lines preserve the unit-price snapshot at
   order time and MUST NOT change when product prices change later.
@@ -238,8 +266,10 @@ record is returned exactly once in stable order.
   that reject invalid field values and produce clear field-level errors, with
   no partial persistence on failure.
 - **FR-012**: All monetary amounts MUST use exact decimal values with two
-  fractional digits, no floating-point representation, and one shop-wide
-  ISO 4217 currency (default USD) with no currency conversion in v1.
+  fractional digits and no floating-point representation. The deployment MUST
+  use one shop-wide ISO 4217 currency configured through environment settings
+  with a default of USD; every order currency MUST match it, mismatches MUST be
+  rejected, and no currency conversion is supported in v1.
 - **FR-013**: All timestamps MUST be timezone-aware on input, stored and
   returned in UTC, and recording timestamps MUST be assigned by the source.
 - **FR-014**: The source interface MUST allow creating and retrieving products
@@ -269,8 +299,10 @@ record is returned exactly once in stable order.
 - **FR-020**: The generator MUST support a deterministic, documented anomaly
   subset covering at least non-positive line quantity, non-positive line unit
   price, order total mismatch, refund exceeding line net amount, refund
-  timestamp before order timestamp, and non-positive price change; the manifest
-  MUST list every injected anomaly's record identifier and anomaly type.
+  timestamp before order timestamp, and non-positive price change. Anomalies
+  MUST be persisted in the same source tables and returned by the incremental
+  feeds so normal extraction sees them, and the manifest MUST list every
+  injected anomaly's record identifier and anomaly type.
 - **FR-021**: The generator MUST produce a machine-readable manifest containing
   seed, date range, profile, row counts, content checksums, and anomaly
   descriptors.
@@ -334,8 +366,8 @@ record is returned exactly once in stable order.
 
 - E1 is a local, single-tenant development source with no authentication or
   authorization and no real customer data; customer references are synthetic.
-- All amounts use one shop-wide currency with two decimal places and no foreign
-  exchange conversion.
+- All amounts use one shop-wide currency configured per deployment (default
+  USD) with two decimal places and no foreign exchange conversion.
 - Full-order refunds are represented as line-level refunds across the affected
   order lines; partial line refunds are the primitive refund operation.
 - The generator writes clean records under normal contracts and writes its
