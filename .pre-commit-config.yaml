@@ -1,0 +1,39 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+        files: '^(src|tests)/.*\.py$'
+      - id: ruff-format
+        files: '^(src|tests)/.*\.py$'
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (strict, via uv)
+        # Run through the project environment so mypy sees pydantic and its
+        # plugin. Type-checking whole packages once per commit is intentional.
+        entry: uv run mypy --strict src tests
+        language: system
+        types: [python]
+        pass_filenames: false
+        files: '^(src|tests)/.*\.py$'
+
+      - id: uv-lock-check
+        name: uv lock --check
+        entry: uv lock --check
+        language: system
+        files: '^(pyproject\.toml|uv\.lock)$'
+        pass_filenames: false
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace

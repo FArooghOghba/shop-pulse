@@ -1,0 +1,60 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Virtual environments ---
+.venv/
+venv/
+ENV/
+env/
+# .python-version is committed on purpose: it pins the Python 3.13 toolchain
+# shared by CI, the local venv, and the Airflow container (E2).
+
+# --- uv ---
+.uv-cache/
+
+# --- Testing / coverage ---
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.hypothesis/
+
+# --- Type checking & linting caches ---
+.mypy_cache/
+.ruff_cache/
+
+# --- Local runtime / secrets ---
+*.log
+logs/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+.local-data/
+
+# --- Docker local overrides ---
+docker-compose.override.yml
+compose.override.yaml
+
+# --- IDEs / editors / OS ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# --- Project tooling ---
+.opencode/
+.specify/scripts/.cache/
