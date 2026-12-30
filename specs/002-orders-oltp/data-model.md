@@ -144,7 +144,7 @@ Rules:
 | `order_id` | `TEXT` (max 128) | Primary key; client-supplied; unique globally; immutable |
 | `customer_reference` | `TEXT` (max 128) | Required, non-empty synthetic reference; no real PII; immutable |
 | `ordered_at` | `TIMESTAMPTZ` | Required, timezone-aware business timestamp; immutable |
-| `currency` | `CHAR(3)` | Required ISO 4217 uppercase; must equal configured shop currency; immutable |
+| `currency` | `CHAR(3)` | Required ISO 4217 uppercase; lowercase rejected, not normalized; must equal configured shop currency in the service layer; immutable |
 | `total_amount` | `NUMERIC(14, 2)` | Required; exact two decimals; normal write requires it to equal sum of line net amounts (`quantity * unit_price - discount_amount`); immutable |
 | `recorded_at` | `TIMESTAMPTZ` | Required, source-assigned; immutable |
 | `recorded_seq` | `BIGINT` | `GENERATED ALWAYS AS IDENTITY`; immutable; feed tie-breaker |
@@ -235,7 +235,8 @@ identifier and is included in the manifest with its type and record type/id.
 | Rule | Contract layer | Service/transaction layer |
 |---|---|---|
 | Required fields, string bounds, exact money format, timezone-aware timestamps, unknown fields rejected | Yes | — |
-| Currency equals configured shop currency | Yes | — |
+| Currency format is uppercase 3-letter ISO 4217 (lowercase rejected) | Yes | — |
+| Currency equals configured shop currency | — | Yes |
 | Product/price/order/refund identifiers, trimmed SKU canonicalization | Yes | Unique conflicts/replay resolution |
 | Price > 0, order quantity > 0, line unit price > 0, discount range, total equality | Yes | Cross-record effective-price check and total computation |
 | Price effective time <= now and >= product creation time | — | Yes |

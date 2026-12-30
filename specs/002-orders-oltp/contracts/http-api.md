@@ -266,7 +266,8 @@ Validation:
   positive integers.
 - `ordered_at` is timezone-aware and not later than the current UTC time.
 - `currency` is an uppercase three-letter ISO code equal to configured
-  `SHOP_CURRENCY`; any other currency is a validation error.
+  `SHOP_CURRENCY`; lowercase is rejected rather than normalized, and any other
+  currency is a validation error.
 - Each line's SKU exists; `quantity > 0`; `unit_price > 0`; `0 <=
   discount_amount <= quantity * unit_price`.
 - Each line's `unit_price` equals the product's effective price at `ordered_at`

@@ -31,14 +31,15 @@ added in E1.
 `shoppulse_test`) is created and migrated by the integration fixture; the
 developer's seeded database is never modified by tests.
 
-**Testing**: pytest. Fast unit tests (`-m "not integration"`) cover contracts,
-services with fake repositories, cursor codec, API wiring, and pure generator
+**Testing**: pytest. Fast unit tests (`-m "not integration"`) cover
+configuration, DB engine/session primitives with fakes, model metadata,
+contracts, cursor codec, API wiring, CLI option handling, and pure generator
 determinism/manifests without external services. Integration tests
 (`-m integration`) run against PostgreSQL for migrations, constraints,
-transactions, idempotency/conflicts, concurrent refund locking, feeds, and
-persisted seed data. CI adds a PostgreSQL 16 service container and runs both
-suites; local `make check` stays unit-only and `make test-integration` runs the
-Compose-backed suite.
+product/order/refund service behavior, transactions, idempotency/conflicts,
+concurrent refund locking, feeds, and persisted seed data. CI adds a
+PostgreSQL 16 service container and runs both suites; local `make check` stays
+unit-only and `make test-integration` runs the Compose-backed suite.
 
 **Target Platform**: Linux/macOS developer machine with Docker Compose v2;
 GitHub Actions `ubuntu-latest`.
@@ -79,10 +80,10 @@ and ≥600 price changes over 180 days.
 - **II. Prescribed Stack and Runtime**: PASS — Python 3.13, FastAPI, Pydantic
   v2, PostgreSQL, uv, ruff, mypy strict, pytest, pre-commit, and Compose are
   used as prescribed. No new infrastructure service or Airflow code is added.
-- **III. Test-First Development**: PASS — every task follows strict Red
-  Given-When-Then commit then separate Green commit; unit tests have no
-  external services; PostgreSQL tests are marked `integration`; CI runs both
-  suites locally and on GitHub Actions.
+- **III. Test-First Development**: PASS — every behavior has an adjacent Red
+  Given-When-Then task commit followed by a separate Green task commit; unit
+  tests have no external services; PostgreSQL tests are marked `integration`;
+  CI runs both suites locally and on GitHub Actions.
 - **IV. Data Correctness and Idempotency**: PASS — `Decimal` money, UTC
   `TIMESTAMPTZ`, database unique keys plus payload comparison for idempotent
   replay/conflict, row-level locking on refund creation, atomic order/refund
@@ -95,8 +96,8 @@ and ≥600 price changes over 180 days.
 - **VI. Spec-Driven, Traceable Delivery**: PASS — spec, clarifications,
   research, data model, contracts, plan, and quickstart are authored before
   code. ADR-002 records the OLTP persistence/API design before implementation.
-  Each task uses the HITL Red/Green gates and updates `tasks.md` in its Green
-  commit.
+  Each Red/Green task pair uses the HITL gates; the Green commit checks off its
+  paired Red task and Green task in `tasks.md`.
 - **VII. Quality Gates and Simplicity**: PASS — synchronous SQLAlchemy on the
   existing single Postgres service is the simplest design satisfying
   transactional correctness; no cache, queue, async stack, or extra service is
@@ -179,18 +180,38 @@ src/shop_pulse/
 
 tests/
 ├── unit/
+│   ├── core/
+│   │   ├── test_config.py
+│   │   └── test_time.py
 │   ├── contracts/
+│   │   ├── test_common.py
+│   │   ├── test_products.py
+│   │   ├── test_orders.py
+│   │   ├── test_refunds.py
+│   │   └── test_feeds.py
 │   ├── oltp/
+│   │   ├── test_db.py
+│   │   ├── test_models.py
+│   │   ├── test_cursors.py
+│   │   ├── test_seed.py
+│   │   └── test_seed_cli.py
 │   └── api/
+│       └── test_app.py
 └── integration/
     ├── conftest.py          # Test database setup, migrations, app client
     ├── test_migrations.py
     ├── test_products.py
+    ├── test_price_changes.py
+    ├── test_products_api.py
+    ├── test_price_changes_api.py
     ├── test_orders.py
+    ├── test_orders_api.py
     ├── test_refunds.py
     ├── test_concurrency.py
+    ├── test_refunds_api.py
+    ├── test_seed.py
     ├── test_feeds.py
-    └── test_seed.py
+    └── test_feeds_api.py
 
 docs/adrs/0002-oltp-persistence-and-api.md
 ```
@@ -251,9 +272,9 @@ atomic task:
 4. Product and price-history services and API endpoints.
 5. Order validation, pricing lookup, atomic persistence, and API endpoints.
 6. Refund validation, row locking, balance invariant, and API endpoints.
-7. Incremental feed cursor codec, keyset queries, and feed endpoints.
-8. Deterministic generator, manifest, privileged anomaly writer, CLI, and
+7. Deterministic generator, manifest, privileged anomaly writer, CLI, and
    idempotent reruns.
+8. Incremental feed cursor codec, keyset queries, and feed endpoints.
 9. CI PostgreSQL service/integration test job, Makefile targets, and README
    quickstart alignment.
 
