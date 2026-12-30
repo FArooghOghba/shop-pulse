@@ -28,13 +28,23 @@ Airflow, pipeline code, or LLM code until their epic spec exists.
 - Compose config: `docker compose config --quiet`
 - Stack: `docker compose up -d --wait` / `docker compose down`
 
-TDD is mandatory (Constitution Principle III): write the failing
-Given-When-Then test first, confirm it fails, then implement.
+TDD is mandatory (Constitution Principle III): strict Red → Green. Write the
+failing Given-When-Then test first, confirm it fails, stage and propose it as a
+dedicated Red test commit, then implement and propose the Green change
+separately. Never mix tests and implementation in one commit.
 
 ## Rules
 
-- Work one atomic task from `specs/<feature>/tasks.md` at a time; one
-  conventional commit per task; stop and await approval.
+- **Human-in-the-Loop (HITL):** complete only ONE atomic step at a time. Stage
+  the files, show the staged diff, propose a conventional commit message, and
+  PAUSE. Wait for the user's explicit `Approved` before committing or moving on.
+  This applies to both Red test commits and Green implementation commits.
+- Work one atomic task from `specs/<feature>/tasks.md` at a time; never bundle
+  multiple tasks into one commit. Check off each completed task in `tasks.md`
+  in its Green commit.
+- **Architecture Notes:** whenever proposing implementation code, include a
+  short note naming the SOLID principles and GoF design patterns used, or
+  explicitly state that none apply.
 - Record significant decisions in `docs/adrs/` before code depends on them.
 - Keep task logic in `src/shop_pulse/`; Airflow DAGs stay thin orchestration.
 - Never commit `.env` or real API keys.
