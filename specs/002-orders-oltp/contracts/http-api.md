@@ -36,6 +36,17 @@ against the rules below.
 - `name` max 200 chars; `category` max 100; `reason` max 500; blank optional
   strings normalize to `null`.
 
+### Read serialization of stored anomalies
+
+Write/create endpoints reject non-positive money/quantity values and business
+rule violations. Read endpoints and feeds may encounter format-valid values
+persisted by the local seed anomaly writer (for example `Product.current_price
+<= 0`, `PriceChange.price <= 0`, `OrderLine.quantity <= 0`, or
+`OrderLine.unit_price <= 0`). Response DTOs MUST serialize those stored values
+using canonical two-decimal money strings, ISO UTC timestamps, and exact
+identifiers without applying write-only positivity or cross-field business
+validation; read endpoints MUST NOT return 500 for seeded anomalies.
+
 ### Idempotency and status codes
 
 - The first successful create returns **`201 Created`** with the resource.
@@ -185,8 +196,8 @@ Request:
 
 Validation:
 
-- `created_at` is required, timezone-aware, and not later than the current UTC
-  time.
+- `created_at` is required, timezone-aware, and not later than the source
+  clock (`created_at <= recorded_at`).
 - `initial_price` is positive money.
 - Initial price is stored as a `PriceChange` with deterministic identifier
   `initial:<SKU>`, `effective_at = created_at`, and the product's recorded
@@ -228,8 +239,8 @@ Validation:
 
 - Product must exist (`404` if path SKU unknown).
 - `price` is positive money.
-- `effective_at` is timezone-aware, must not be later than the current UTC
-  time, and must not be earlier than the product's `created_at`.
+- `effective_at` is timezone-aware, must not be later than the source clock /
+  `recorded_at`, and must not be earlier than the product's `created_at`.
 - `change_id` is globally unique across products.
 
 Responses: `201`/`200` PriceChange; `409` on conflicting `change_id`; `422`
@@ -264,7 +275,8 @@ Validation:
 
 - At least one line; line numbers unique across the order; line numbers are
   positive integers.
-- `ordered_at` is timezone-aware and not later than the current UTC time.
+- `ordered_at` is timezone-aware and not later than the source clock /
+  `recorded_at` (`ordered_at <= recorded_at`).
 - `currency` is an uppercase three-letter ISO code equal to configured
   `SHOP_CURRENCY`; lowercase is rejected rather than normalized, and any other
   currency is a validation error.
@@ -309,7 +321,8 @@ Validation:
   `422` with field-level details and no persistence.
 - `amount` is positive money.
 - `refunded_at` is timezone-aware, not earlier than the order's `ordered_at`,
-  and not later than the current UTC time.
+  and not later than the source clock / `recorded_at` (`refunded_at <=
+  recorded_at`).
 - The sum of existing refunds for the line plus `amount` must not exceed that
   line's net amount (`line_total = quantity * unit_price - discount_amount`).
 - Refund creation locks the target order line before summing and inserting so

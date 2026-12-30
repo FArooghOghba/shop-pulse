@@ -57,9 +57,13 @@ HTTP latency target is specified for local single-user use.
 **Constraints**: Exact `Decimal` money and UTC timestamps; one configured shop
 currency (default `USD`); no auth/PII; immutable products apart from price
 history; immutable orders/refunds; anomalies visible in normal source tables
-and feeds but writable only by the local seed CLI; no orchestration, pipeline,
-warehouse, AI, Kafka/CDC, clickstream, dashboard, or cloud scope in E1; secrets
-stay in environment variables only.
+and feeds but writable only by the local seed CLI; write contracts strictly
+enforce business rules while read DTOs serialize format-valid stored anomaly
+values without applying write-only validation; anomaly price changes target
+isolated SKUs or post-date clean orders; one captured source clock instant per
+transaction enforces business timestamps `<= recorded_at`; no orchestration,
+pipeline, warehouse, AI, Kafka/CDC, clickstream, dashboard, or cloud scope in
+E1; secrets stay in environment variables only.
 
 **Scale/Scope**: 5 persisted entity tables (`products`, `price_changes`,
 `orders`, `order_lines`, `refunds`), one versioned migration baseline, one

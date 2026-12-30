@@ -70,6 +70,14 @@ incremental feeds and normal extraction. They respect structural integrity
 business rules. The manifest lists every anomaly's record type, record
 identifier, and anomaly type.
 
+`non_positive_price_change` anomalies MUST target dedicated anomaly-only SKUs
+with no clean order lines, or use an `effective_at` strictly after every clean
+order for the affected SKU, so clean order-line effective-price invariants
+remain valid. Clean records MUST still satisfy every normal business rule; only
+the listed anomaly rows violate them. Anomaly-derived values must remain
+readable through normal resource/feed serializer contracts using canonical
+formats.
+
 ## Determinism, idempotency, and atomicity
 
 - All randomness comes from a seeded local RNG (`random.Random(seed)`); no

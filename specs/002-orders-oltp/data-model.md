@@ -74,9 +74,15 @@ erDiagram
 - **Timestamps**: `TIMESTAMPTZ`, stored and returned in UTC. Client-supplied
   business timestamps must be timezone-aware ISO-8601; server recording
   timestamps (`recorded_at`) are assigned by the source. Future business
-  timestamps are rejected where the spec requires it (price changes; product
-  creation/order/refund timestamps are also validated against the source clock
-  where stated in contracts).
+  timestamps are rejected where the spec requires it. The source captures one
+  clock instant per request/transaction and uses it for both validation and
+  `recorded_at`, so accepted records satisfy `created_at`/`effective_at`/
+  `ordered_at`/`refunded_at <= recorded_at`.
+- **Read vs write validation**: Write/create contracts enforce all positivity,
+  cross-field, and business rules. Read DTOs and response serializers enforce
+  only canonical formats, types, UTC timestamps, identifiers, and field
+  presence, so format-valid stored anomaly values remain readable through
+  product, price-history, order, refund, and feed endpoints without 500s.
 - **Identifiers**: Client-supplied business identifiers are non-empty strings up
   to 128 characters and globally unique for their resource
   (`products.sku` up to 64, others up to 128). SKUs are trimmed and uppercased
@@ -100,7 +106,7 @@ erDiagram
 | `sku` | `TEXT` (max 64) | Primary key; trimmed, trimmed-and-uppercased canonical key; non-empty; immutable |
 | `name` | `TEXT` (max 200) | Required, non-empty; immutable |
 | `category` | `TEXT` (max 100) | Required, non-empty; immutable |
-| `created_at` | `TIMESTAMPTZ` | Required business creation timestamp; timezone-aware; not in the future; immutable |
+| `created_at` | `TIMESTAMPTZ` | Required business creation timestamp; timezone-aware; not in the future; `created_at <= recorded_at`; immutable |
 | `recorded_at` | `TIMESTAMPTZ` | Required, source-assigned `now()`; not client-controlled |
 | `recorded_seq` | `BIGINT` | `GENERATED ALWAYS AS IDENTITY`; unique per row; feed tie-breaker |
 
@@ -143,7 +149,7 @@ Rules:
 |---|---|---|
 | `order_id` | `TEXT` (max 128) | Primary key; client-supplied; unique globally; immutable |
 | `customer_reference` | `TEXT` (max 128) | Required, non-empty synthetic reference; no real PII; immutable |
-| `ordered_at` | `TIMESTAMPTZ` | Required, timezone-aware business timestamp; immutable |
+| `ordered_at` | `TIMESTAMPTZ` | Required, timezone-aware business timestamp; not in the future; `ordered_at <= recorded_at`; immutable |
 | `currency` | `CHAR(3)` | Required ISO 4217 uppercase; lowercase rejected, not normalized; must equal configured shop currency in the service layer; immutable |
 | `total_amount` | `NUMERIC(14, 2)` | Required; exact two decimals; normal write requires it to equal sum of line net amounts (`quantity * unit_price - discount_amount`); immutable |
 | `recorded_at` | `TIMESTAMPTZ` | Required, source-assigned; immutable |
@@ -180,7 +186,7 @@ Derived values (not stored columns):
 | `order_id` | `TEXT` (max 128) | Required; composite FK to `order_lines(order_id, line_number)`; immutable |
 | `line_number` | `INTEGER` | Required; composite FK to `order_lines`; immutable |
 | `amount` | `NUMERIC(14, 2)` | Required; normal write requires `> 0.00`; exact two decimals; immutable |
-| `refunded_at` | `TIMESTAMPTZ` | Required, timezone-aware; normal write requires `>= orders.ordered_at`; immutable |
+| `refunded_at` | `TIMESTAMPTZ` | Required, timezone-aware; normal write requires `>= orders.ordered_at` and `<= recorded_at`; immutable |
 | `reason` | `TEXT` | Optional; max 500 characters; trimmed; empty treated as null |
 | `recorded_at` | `TIMESTAMPTZ` | Required, source-assigned; immutable |
 | `recorded_seq` | `BIGINT` | `GENERATED ALWAYS AS IDENTITY`; immutable; feed tie-breaker |
@@ -230,6 +236,13 @@ Default profile injects 4 anomalies of each type (24 total); the small profile
 injects 1 of each type (6 total). Every anomaly row has a deterministic
 identifier and is included in the manifest with its type and record type/id.
 
+`non_positive_price_change` anomalies MUST target dedicated anomaly-only SKUs
+that have no clean order lines, or use an `effective_at` strictly after every
+clean order for that SKU, so clean order-line effective-price invariants remain
+true. The affected product may still derive a non-positive `current_price`;
+product reads and product feed pages MUST serialize that value as a canonical
+two-decimal string instead of failing validation or returning 500.
+
 ## Validation matrix (normal API path)
 
 | Rule | Contract layer | Service/transaction layer |
@@ -240,7 +253,9 @@ identifier and is included in the manifest with its type and record type/id.
 | Product/price/order/refund identifiers, trimmed SKU canonicalization | Yes | Unique conflicts/replay resolution |
 | Price > 0, order quantity > 0, line unit price > 0, discount range, total equality | Yes | Cross-record effective-price check and total computation |
 | Price effective time <= now and >= product creation time | — | Yes |
+| Product `created_at`, order `ordered_at`, refund `refunded_at` <= source clock/`recorded_at` | — | Yes, single captured clock |
 | Order line price equals effective product price at `ordered_at` | — | Yes |
 | Refund order/line existence, refunded_at >= ordered_at, amount <= remaining | — | Yes, with row lock |
 | Idempotent replay vs conflicting payload | — | Yes, inside transaction |
 | Feed cursor validity, ordering, pagination | Yes | Yes |
+| Read DTOs serialize format-valid stored anomaly values without business validation | Yes | — |
