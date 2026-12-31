@@ -55,7 +55,7 @@ and [contracts/seed-cli.md](./contracts/seed-cli.md).
 **Purpose**: Record the persistence/API decision and prepare dependencies and
 package layout before any application code.
 
-- [ ] T001 Write `docs/adrs/0002-oltp-persistence-and-api.md` recording the
+- [x] T001 Write `docs/adrs/0002-oltp-persistence-and-api.md` recording the
   accepted choices: sync SQLAlchemy 2 + psycopg 3 + Alembic on the existing
   PostgreSQL 16 Compose service; `core/`/`contracts/`/`oltp/`/`api/` layout and
   root `alembic/`; route/service boundary; DB structural constraints vs
