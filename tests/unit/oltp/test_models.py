@@ -11,7 +11,14 @@ from sqlalchemy import (
     Table,
 )
 
-from shop_pulse.oltp.models import Base, Order, OrderLine, PriceChange, Product
+from shop_pulse.oltp.models import (
+    Base,
+    Order,
+    OrderLine,
+    PriceChange,
+    Product,
+    Refund,
+)
 
 
 def _index_column_sets(table: Table) -> set[tuple[str, ...]]:
@@ -254,3 +261,83 @@ def test_order_and_order_line_metadata_and_feed_index() -> None:
     # Then
     assert {"orders", "order_lines"} <= set(Base.metadata.tables)
     assert ("recorded_at", "recorded_seq") in order_indexes
+
+
+def test_refund_table_metadata() -> None:
+    """The refunds table has canonical columns, primary key, and composite FK."""
+    # Given
+    table = Refund.__table__
+
+    # Then
+    assert table.name == "refunds"
+    assert set(table.columns.keys()) == {
+        "refund_id",
+        "order_id",
+        "line_number",
+        "amount",
+        "refunded_at",
+        "reason",
+        "recorded_at",
+        "recorded_seq",
+    }
+    assert list(table.primary_key.columns.keys()) == ["refund_id"]
+
+    refund_id = table.c.refund_id
+    assert refund_id.nullable is False
+    assert isinstance(refund_id.type, String)
+    assert refund_id.type.length == 128
+
+    order_id = table.c.order_id
+    assert order_id.nullable is False
+    assert isinstance(order_id.type, String)
+    assert order_id.type.length == 128
+
+    line_number = table.c.line_number
+    assert line_number.nullable is False
+    assert isinstance(line_number.type, Integer)
+    assert not isinstance(line_number.type, BigInteger)
+
+    assert len(table.foreign_key_constraints) == 1
+    foreign_key = next(iter(table.foreign_key_constraints))
+    assert {(element.parent.name, element.target_fullname) for element in foreign_key.elements} == {
+        ("order_id", "order_lines.order_id"),
+        ("line_number", "order_lines.line_number"),
+    }
+
+    amount = table.c.amount
+    assert amount.nullable is False
+    assert isinstance(amount.type, Numeric)
+    assert amount.type.precision == 14
+    assert amount.type.scale == 2
+
+    refunded_at = table.c.refunded_at
+    assert refunded_at.nullable is False
+    assert isinstance(refunded_at.type, DateTime)
+    assert refunded_at.type.timezone is True
+
+    reason = table.c.reason
+    assert reason.nullable is True
+    assert isinstance(reason.type, String)
+    assert reason.type.length == 500
+
+    recorded_at = table.c.recorded_at
+    assert recorded_at.nullable is False
+    assert isinstance(recorded_at.type, DateTime)
+    assert recorded_at.type.timezone is True
+
+    recorded_seq = table.c.recorded_seq
+    assert recorded_seq.nullable is False
+    assert isinstance(recorded_seq.type, BigInteger)
+    assert isinstance(recorded_seq.identity, Identity)
+    assert recorded_seq.identity.always is True
+
+
+def test_refund_metadata_and_indexes() -> None:
+    """Refund table is registered with lookup and feed indexes."""
+    # Given
+    refund_indexes = _index_column_sets(Refund.__table__)
+
+    # Then
+    assert "refunds" in Base.metadata.tables
+    assert ("order_id", "line_number") in refund_indexes
+    assert ("recorded_at", "recorded_seq") in refund_indexes
