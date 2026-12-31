@@ -1,8 +1,17 @@
 """Metadata unit tests for E1 OLTP SQLAlchemy models."""
 
-from sqlalchemy import BigInteger, DateTime, Identity, Numeric, String, Table
+from sqlalchemy import (
+    CHAR,
+    BigInteger,
+    DateTime,
+    Identity,
+    Integer,
+    Numeric,
+    String,
+    Table,
+)
 
-from shop_pulse.oltp.models import Base, PriceChange, Product
+from shop_pulse.oltp.models import Base, Order, OrderLine, PriceChange, Product
 
 
 def _index_column_sets(table: Table) -> set[tuple[str, ...]]:
@@ -127,3 +136,121 @@ def test_product_and_price_change_metadata_and_indexes() -> None:
     assert ("recorded_at", "recorded_seq") in product_indexes
     assert ("product_sku", "effective_at", "recorded_seq") in price_change_indexes
     assert ("recorded_at", "recorded_seq") in price_change_indexes
+
+
+def test_order_table_metadata() -> None:
+    """The orders table has the canonical Order columns and primary key."""
+    # Given
+    table = Order.__table__
+
+    # Then
+    assert table.name == "orders"
+    assert set(table.columns.keys()) == {
+        "order_id",
+        "customer_reference",
+        "ordered_at",
+        "currency",
+        "total_amount",
+        "recorded_at",
+        "recorded_seq",
+    }
+    assert list(table.primary_key.columns.keys()) == ["order_id"]
+
+    order_id = table.c.order_id
+    assert order_id.nullable is False
+    assert isinstance(order_id.type, String)
+    assert order_id.type.length == 128
+
+    customer_reference = table.c.customer_reference
+    assert customer_reference.nullable is False
+    assert isinstance(customer_reference.type, String)
+    assert customer_reference.type.length == 128
+
+    ordered_at = table.c.ordered_at
+    assert ordered_at.nullable is False
+    assert isinstance(ordered_at.type, DateTime)
+    assert ordered_at.type.timezone is True
+
+    currency = table.c.currency
+    assert currency.nullable is False
+    assert isinstance(currency.type, CHAR)
+    assert currency.type.length == 3
+
+    total_amount = table.c.total_amount
+    assert total_amount.nullable is False
+    assert isinstance(total_amount.type, Numeric)
+    assert total_amount.type.precision == 14
+    assert total_amount.type.scale == 2
+
+    recorded_at = table.c.recorded_at
+    assert recorded_at.nullable is False
+    assert isinstance(recorded_at.type, DateTime)
+    assert recorded_at.type.timezone is True
+
+    recorded_seq = table.c.recorded_seq
+    assert recorded_seq.nullable is False
+    assert isinstance(recorded_seq.type, BigInteger)
+    assert isinstance(recorded_seq.identity, Identity)
+    assert recorded_seq.identity.always is True
+
+
+def test_order_line_table_metadata() -> None:
+    """The order_lines table has canonical columns, composite PK, and FKs."""
+    # Given
+    table = OrderLine.__table__
+
+    # Then
+    assert table.name == "order_lines"
+    assert set(table.columns.keys()) == {
+        "order_id",
+        "line_number",
+        "product_sku",
+        "quantity",
+        "unit_price",
+        "discount_amount",
+    }
+    assert list(table.primary_key.columns.keys()) == ["order_id", "line_number"]
+
+    order_id = table.c.order_id
+    assert order_id.nullable is False
+    assert isinstance(order_id.type, String)
+    assert order_id.type.length == 128
+    assert {fk.target_fullname for fk in order_id.foreign_keys} == {"orders.order_id"}
+
+    line_number = table.c.line_number
+    assert line_number.nullable is False
+    assert isinstance(line_number.type, Integer)
+    assert not isinstance(line_number.type, BigInteger)
+
+    product_sku = table.c.product_sku
+    assert product_sku.nullable is False
+    assert isinstance(product_sku.type, String)
+    assert product_sku.type.length == 64
+    assert {fk.target_fullname for fk in product_sku.foreign_keys} == {"products.sku"}
+
+    quantity = table.c.quantity
+    assert quantity.nullable is False
+    assert isinstance(quantity.type, Integer)
+    assert not isinstance(quantity.type, BigInteger)
+
+    unit_price = table.c.unit_price
+    assert unit_price.nullable is False
+    assert isinstance(unit_price.type, Numeric)
+    assert unit_price.type.precision == 14
+    assert unit_price.type.scale == 2
+
+    discount_amount = table.c.discount_amount
+    assert discount_amount.nullable is False
+    assert isinstance(discount_amount.type, Numeric)
+    assert discount_amount.type.precision == 14
+    assert discount_amount.type.scale == 2
+
+
+def test_order_and_order_line_metadata_and_feed_index() -> None:
+    """Order tables are registered and orders expose the feed index."""
+    # Given
+    order_indexes = _index_column_sets(Order.__table__)
+
+    # Then
+    assert {"orders", "order_lines"} <= set(Base.metadata.tables)
+    assert ("recorded_at", "recorded_seq") in order_indexes
