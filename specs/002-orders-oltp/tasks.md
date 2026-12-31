@@ -66,7 +66,7 @@ package layout before any application code.
   `shop-pulse-seed` local CLI. This must be committed before any file under
   `src/shop_pulse/` or `alembic/` changes. **(no Red/Green pair; docs)**
 
-- [ ] T002 Update `pyproject.toml` runtime dependencies with `fastapi`,
+- [x] T002 Update `pyproject.toml` runtime dependencies with `fastapi`,
   `uvicorn`, `sqlalchemy>=2.0`, `psycopg[binary]>=3.2`, and `alembic`, and add
   `httpx` to the dev dependency group for FastAPI `TestClient`; run
   `uv sync` to refresh `uv.lock`. Do not add Airflow, lake, warehouse, or LLM
