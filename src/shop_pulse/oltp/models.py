@@ -9,6 +9,7 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -189,3 +190,53 @@ class OrderLine(Base):
 
     order: Mapped[Order] = relationship(back_populates="lines")
     product: Mapped[Product] = relationship(back_populates="order_lines")
+    refunds: Mapped[list["Refund"]] = relationship(back_populates="order_line")
+
+
+class Refund(RecordedEntity):
+    """Immutable refund issued against an order line."""
+
+    __tablename__ = "refunds"
+    __table__: ClassVar[Table]
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["order_id", "line_number"],
+            ["order_lines.order_id", "order_lines.line_number"],
+        ),
+        Index("ix_refunds_order_line", "order_id", "line_number"),
+        Index("ix_refunds_feed", "recorded_at", "recorded_seq"),
+    )
+
+    refund_id: Mapped[str] = mapped_column(
+        String(128),
+        primary_key=True,
+        nullable=False,
+        comment="Globally unique client-supplied refund identifier",
+    )
+    order_id: Mapped[str] = mapped_column(
+        String(128),
+        nullable=False,
+        comment="Order identifier targeted by this refund",
+    )
+    line_number: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        comment="Order line number targeted by this refund",
+    )
+    amount: Mapped[Decimal] = mapped_column(
+        Numeric(precision=14, scale=2),
+        nullable=False,
+        comment="Refunded amount in shop currency",
+    )
+    refunded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        comment="Business timestamp when the refund occurred in UTC",
+    )
+    reason: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+        comment="Optional reason for the refund",
+    )
+
+    order_line: Mapped[OrderLine] = relationship(back_populates="refunds")
