@@ -72,7 +72,7 @@ package layout before any application code.
   `uv sync` to refresh `uv.lock`. Do not add Airflow, lake, warehouse, or LLM
   dependencies. **(no Red/Green pair; tooling)**
 
-- [ ] T003 Create package scaffolding with `__init__.py` files for
+- [x] T003 Create package scaffolding with `__init__.py` files for
   `src/shop_pulse/core/`, `src/shop_pulse/contracts/`, `src/shop_pulse/oltp/`,
   `src/shop_pulse/api/`, and `src/shop_pulse/api/routes/`, plus test package
   markers under `tests/unit/{core,contracts,oltp,api}/` and
