@@ -112,7 +112,7 @@ def test_money_accepts_two_decimal_strings_and_serializes_canonically(
 )
 def test_money_rejects_numbers_non_finite_and_over_precision_values(raw: object) -> None:
     """Money rejects JSON numbers, non-finite values, and invalid precision."""
-    _assert_field_error(MoneyModel, "amount", raw)
+    _assert_field_error(model_type=MoneyModel, field="amount", value=raw)
 
 
 @pytest.mark.parametrize("raw", ["0.01", "19.99", "123456789012.34"])
@@ -129,7 +129,7 @@ def test_positive_money_accepts_positive_canonical_strings(raw: str) -> None:
 @pytest.mark.parametrize("raw", ["0.00", "-0.01", "-5.00"])
 def test_positive_money_rejects_zero_and_negative_values(raw: str) -> None:
     """Positive write money rejects zero and negative amounts."""
-    _assert_field_error(PositiveMoneyModel, "amount", raw)
+    _assert_field_error(model_type=PositiveMoneyModel, field="amount", value=raw)
 
 
 @pytest.mark.parametrize(
@@ -138,7 +138,7 @@ def test_positive_money_rejects_zero_and_negative_values(raw: str) -> None:
 )
 def test_positive_money_rejects_malformed_values(raw: object) -> None:
     """Positive write money enforces the same format rules as general money."""
-    _assert_field_error(PositiveMoneyModel, "amount", raw)
+    _assert_field_error(model_type=PositiveMoneyModel, field="amount", value=raw)
 
 
 @pytest.mark.parametrize(
@@ -191,7 +191,7 @@ def test_timestamp_requires_offset_normalizes_utc_and_serializes_z(
 )
 def test_timestamp_rejects_naive_and_invalid_inputs(raw: str) -> None:
     """Timestamps without timezone information and invalid strings are rejected."""
-    _assert_field_error(TimestampModel, "at", raw)
+    _assert_field_error(model_type=TimestampModel, field="at", value=raw)
 
 
 def test_identifier_trims_and_enforces_non_empty_bounds() -> None:
@@ -204,8 +204,8 @@ def test_identifier_trims_and_enforces_non_empty_bounds() -> None:
     # Then
     assert trimmed.identifier == "ORD-0001"
     assert max_model.identifier == max_length
-    _assert_field_error(IdentifierModel, "identifier", "   ")
-    _assert_field_error(IdentifierModel, "identifier", "A" * 129)
+    _assert_field_error(model_type=IdentifierModel, field="identifier", value="   ")
+    _assert_field_error(model_type=IdentifierModel, field="identifier", value="A" * 129)
 
 
 def test_sku_trims_and_uppercases_to_canonical_bounded_form() -> None:
@@ -227,14 +227,14 @@ def test_sku_trims_and_uppercases_to_canonical_bounded_form() -> None:
     assert canonical.sku == "SKU-001"
     assert max_model.sku == max_length
     _assert_field_error(
-        ProductTextModel,
-        "sku",
-        "   ",
+        model_type=ProductTextModel,
+        field="sku",
+        value="   ",
     )
     _assert_field_error(
-        ProductTextModel,
-        "sku",
-        "S" * 65,
+        model_type=ProductTextModel,
+        field="sku",
+        value="S" * 65,
     )
 
 
@@ -257,10 +257,10 @@ def test_name_and_category_trim_and_enforce_bounds() -> None:
     assert trimmed.category == "widgets"
     assert max_model.name == "N" * 200
     assert max_model.category == "C" * 100
-    _assert_field_error(ProductTextModel, "name", "   ")
-    _assert_field_error(ProductTextModel, "name", "N" * 201)
-    _assert_field_error(ProductTextModel, "category", "   ")
-    _assert_field_error(ProductTextModel, "category", "C" * 101)
+    _assert_field_error(model_type=ProductTextModel, field="name", value="   ")
+    _assert_field_error(model_type=ProductTextModel, field="name", value="N" * 201)
+    _assert_field_error(model_type=ProductTextModel, field="category", value="   ")
+    _assert_field_error(model_type=ProductTextModel, field="category", value="C" * 101)
 
 
 def test_reason_trims_normalizes_blank_to_null_and_enforces_bound() -> None:
@@ -309,14 +309,14 @@ def test_reason_trims_normalizes_blank_to_null_and_enforces_bound() -> None:
     assert explicit_null.reason is None
     assert omitted.reason is None
     assert max_model.reason == "R" * 500
-    _assert_field_error(ProductTextModel, "reason", "R" * 501)
+    _assert_field_error(model_type=ProductTextModel, field="reason", value="R" * 501)
 
 
 def test_contract_model_forbids_unknown_fields_with_field_level_errors() -> None:
     """Contract models reject unknown fields and report the offending location."""
     # When
     with pytest.raises(ValidationError) as exc_info:
-        IdentifierModel(identifier="ORD-0001", unexpected="value")
+        IdentifierModel.model_validate({"identifier": "ORD-0001", "unexpected": "value"})
 
     # Then
     errors = exc_info.value.errors()
