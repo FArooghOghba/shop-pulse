@@ -273,7 +273,8 @@ scope/quality gates.
 
 - [ ] T056 Update `.github/workflows/ci.yml` to add a pinned PostgreSQL 16
   service container (test credentials/database matching the integration
-  fixture), run unit and integration tests, while keeping existing lint,
+  fixture) and replace the interim `pytest -m "not integration"` CI step with
+  runs of both unit and integration tests, while keeping existing lint,
   format, mypy strict, Compose config, and locked-sync gates; update
   `Makefile` with `db-migrate` (`uv run alembic upgrade head`),
   `test-integration` (`uv run pytest -m integration`), and `seed` targets,
